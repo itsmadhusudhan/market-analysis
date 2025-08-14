@@ -1,0 +1,20 @@
+{
+  "name": "market-analysis",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "synthesize": "bun run ./src/index.ts",
+    "validate": "bun run ./src/ssml-validate.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@google-cloud/text-to-speech": "^6.2.0",
+    "ssml-check": "^0.4.6"
+  }
+}

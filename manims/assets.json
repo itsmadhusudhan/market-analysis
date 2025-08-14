@@ -1,0 +1,48 @@
+[
+    {
+        "name": "Mannequin",
+        "imagePath": "mannequin.png",
+        "description": "A realistic mannequin for displaying clothing."
+    },
+    {
+        "name": "Dress Stand",
+        "imagePath": "background-dresses.png",
+        "description": "Dress stand than can be used as background",
+        "role": "prop",
+        "anchor": "bottom_center"
+    },
+    {
+        "name": "Plant Pot",
+        "imagePath": "plant-pot.png",
+        "description": "Single A decorative plant pot with plant."
+    },
+    {
+        "name": "Desk",
+        "imagePath": "boutique-desk.png",
+        "description": "A wooden desk for owner to work on."
+    },
+    {
+        "name": "Customer",
+        "imagePath": "customer-left-hand-raised.png",
+        "description": "A customer with their left hand raised standing.",
+        "animation": {
+            "entry": "from_left",
+            "duration": 2.0
+        }
+    },
+    {
+        "name": "Cloths Stack",
+        "imagePath": "orders-stack.png",
+        "description": "A stack of cloths that represents orders."
+    },
+    {
+        "name": "Boutique Background",
+        "imagePath": "boutique-background.png",
+        "description": "A background image depicting a boutique setting with window."
+    },
+    {
+        "name": "Boutique Owner Standing",
+        "imagePath": "boutique-owner-standing.png",
+        "description": "Boutique owner standing with right hand raised"
+    }
+]
