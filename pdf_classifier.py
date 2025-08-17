@@ -1,15 +1,20 @@
 import fitz  # PyMuPDF
-import pdfplumber
 import pytesseract
 from PIL import Image
 import io
 import re
 import base64
 import json
+import os
 
-def classify_page(page, text_threshold=50, box_threshold=20, short_block_ratio=0.5):
-    text = page.get_text("text").strip()
-    blocks = page.get_text("blocks")
+# Precompile regex once
+FINANCIAL_PATTERN = re.compile(
+    r"statement of unaudited (standalone|consolidated) financial results",
+    re.IGNORECASE
+)
+
+def classify_page(text, blocks, text_threshold=50, box_threshold=20, short_block_ratio=0.5):
+    text = text.strip()
     num_blocks = len(blocks)
 
     # 1. If no text or very little text -> vision
@@ -26,7 +31,7 @@ def classify_page(page, text_threshold=50, box_threshold=20, short_block_ratio=0
         return "vision"
 
     # 4. Keyword routing
-    keywords = ["highlights", "at a glance", "overview", "summary", 
+    keywords = ["highlights", "at a glance", "overview", "summary",
                 "performance", "revenue", "ebitda", "profit", "break-up"]
     if any(re.search(rf"\b{kw}\b", text.lower()) for kw in keywords):
         return "vision"
@@ -35,20 +40,23 @@ def classify_page(page, text_threshold=50, box_threshold=20, short_block_ratio=0
 
 
 def extract_text_page(page):
-    """Use pdfplumber/freetext extraction."""
+    """Use text extraction only."""
     return page.get_text("text").strip()
 
 
 def extract_vision_page(page):
-    """Convert to image + OCR (could be replaced with Vision LLM)."""
-    pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))  # higher DPI
-    img_bytes = pix.tobytes("png")
-    img = Image.open(io.BytesIO(img_bytes))
-    text = pytesseract.image_to_string(img)
-    # Optimize PNG (lossless)
+    """Convert to compressed image for Vision/OCR."""
+    pix = page.get_pixmap(matrix=fitz.Matrix(1.5, 1.5), colorspace=fitz.csGRAY)  # grayscale, smaller DPI
+    img = Image.open(io.BytesIO(pix.tobytes("png")))
+
+    # Compress to JPEG
     buf = io.BytesIO()
-    img.save(buf, format="PNG", optimize=True)
+    img.save(buf, format="JPEG", quality=60, optimize=True)
     img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+
+    # (Optional OCR fallback if vision unavailable)
+    text = pytesseract.image_to_string(img)
+
     return {
         "text": text.strip(),
         "image_base64": img_b64
@@ -60,9 +68,13 @@ def process_pdf(file_path):
     doc = fitz.open(file_path)
 
     for i, page in enumerate(doc, start=1):
-        mode = classify_page(page)
+        # Extract once
+        text = page.get_text("text")
+        blocks = page.get_text("blocks")
+
+        mode = classify_page(text, blocks)
         if mode == "text":
-            content = extract_text_page(page)
+            content = text.strip()
         else:
             content = extract_vision_page(page)
 
@@ -72,33 +84,22 @@ def process_pdf(file_path):
             "content": content
         })
 
+        # Check regex match (skip full scan if not needed)
+        if mode == "vision" and FINANCIAL_PATTERN.search(content["text"].lower()):
+            img_b64 = content["image_base64"]
+            img_bytes = base64.b64decode(img_b64)
+            with open(f"page_{i}.jpg", "wb") as img_file:  # save compressed JPEG
+                img_file.write(img_bytes)
+
     return results
 
 
 if __name__ == "__main__":
     pdf_path = "./docs/IPL-financial-results.pdf"
-
-    # import re
-    # regex = r"statement of unaudited (standalone|consolidated) financial results"
-    # pattern = re.compile(regex, re.IGNORECASE)
-
-    # with pdfplumber.open(pdf_path) as pdf:
-    #     first_page = pdf.pages[5]
-    #     matches = first_page.search(pattern=pattern)
-
-
     data = process_pdf(pdf_path)
-    for page_data in data:
-        print(f"Page {page_data['page']} ({page_data['mode']})...")
-        if page_data["mode"] == "vision":
-            text_lower = page_data["content"]["text"].lower()
-            if (
-                "statement of unaudited consolidated financial results" in text_lower or
-                "statement of unaudited standalone financial results" in text_lower
-            ):
-                img_b64 = page_data["content"]["image_base64"]
-                img_bytes = base64.b64decode(img_b64)
-                with open(f"page_{page_data['page']}.png", "wb") as img_file:
-                    img_file.write(img_bytes)
+
     with open("pages.json", "w") as f:
         json.dump(data, f, indent=2)
+
+    for page_data in data:
+        print(f"Page {page_data['page']} ({page_data['mode']})...")
