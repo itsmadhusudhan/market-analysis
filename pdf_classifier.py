@@ -4,6 +4,8 @@ import pytesseract
 from PIL import Image
 import io
 import re
+import base64
+import json
 
 def classify_page(page, text_threshold=50, box_threshold=20, short_block_ratio=0.5):
     text = page.get_text("text").strip()
@@ -40,9 +42,17 @@ def extract_text_page(page):
 def extract_vision_page(page):
     """Convert to image + OCR (could be replaced with Vision LLM)."""
     pix = page.get_pixmap(matrix=fitz.Matrix(2, 2))  # higher DPI
-    img = Image.open(io.BytesIO(pix.tobytes("png")))
+    img_bytes = pix.tobytes("png")
+    img = Image.open(io.BytesIO(img_bytes))
     text = pytesseract.image_to_string(img)
-    return text.strip()
+    # Optimize PNG (lossless)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    img_b64 = base64.b64encode(buf.getvalue()).decode("utf-8")
+    return {
+        "text": text.strip(),
+        "image_base64": img_b64
+    }
 
 
 def process_pdf(file_path):
@@ -65,9 +75,30 @@ def process_pdf(file_path):
     return results
 
 
-# Example run
 if __name__ == "__main__":
     pdf_path = "./docs/IPL-financial-results.pdf"
+
+    # import re
+    # regex = r"statement of unaudited (standalone|consolidated) financial results"
+    # pattern = re.compile(regex, re.IGNORECASE)
+
+    # with pdfplumber.open(pdf_path) as pdf:
+    #     first_page = pdf.pages[5]
+    #     matches = first_page.search(pattern=pattern)
+
+
     data = process_pdf(pdf_path)
     for page_data in data:
         print(f"Page {page_data['page']} ({page_data['mode']})...")
+        if page_data["mode"] == "vision":
+            text_lower = page_data["content"]["text"].lower()
+            if (
+                "statement of unaudited consolidated financial results" in text_lower or
+                "statement of unaudited standalone financial results" in text_lower
+            ):
+                img_b64 = page_data["content"]["image_base64"]
+                img_bytes = base64.b64decode(img_b64)
+                with open(f"page_{page_data['page']}.png", "wb") as img_file:
+                    img_file.write(img_bytes)
+    with open("pages.json", "w") as f:
+        json.dump(data, f, indent=2)
