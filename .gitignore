@@ -41,5 +41,9 @@ narrations/
 .venv
 outputs/
 prompts/
-
+audios/
 market-analysis.json
+*.png
+*.mp3
+*.json
+*.ssml
