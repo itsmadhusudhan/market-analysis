@@ -41,3 +41,5 @@ narrations/
 .venv
 outputs/
 prompts/
+
+market-analysis.json
